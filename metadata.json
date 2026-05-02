@@ -1,0 +1,6 @@
+{
+  "name": "CodeGuard AI",
+  "description": "Enterprise-grade autonomous security engine that scans GitHub repositories, detects vulnerabilities using neural analysis, and automatically generates secure remediation PRs.",
+  "requestFramePermissions": [],
+  "majorCapabilities": []
+}

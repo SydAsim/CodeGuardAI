@@ -1,0 +1,33 @@
+@import url('https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500&display=swap');
+@import "tailwindcss";
+
+@theme {
+  --color-accent-violet: #8B5CF6;
+  --color-accent-cyan: #00F0FF;
+  --color-dark-bg: #0A0A0C;
+  --color-card-bg: #141417;
+  --color-border-subtle: #1F1F23;
+  --font-sans: "Outfit", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+}
+
+@layer base {
+  body {
+    @apply bg-dark-bg text-zinc-300 font-sans selection:bg-accent-violet/30;
+  }
+}
+
+@layer components {
+  .glass-card {
+    @apply bg-card-bg/50 backdrop-blur-xl border border-white/5;
+  }
+
+  .neon-glow-violet {
+    box-shadow: 0 0 30px -5px rgba(139, 92, 246, 0.2);
+  }
+
+  .grid-pattern {
+    background-image: radial-gradient(circle at 1px 1px, rgba(255, 255, 255, 0.03) 1px, transparent 0);
+    background-size: 24px 24px;
+  }
+}
