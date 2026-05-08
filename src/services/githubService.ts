@@ -11,7 +11,7 @@ let _octokit: Octokit | null = null;
 
 export function getOctokit() {
   if (!_octokit) {
-    const token = (process.env.GH_TOKEN || "").trim();
+    const token = (process.env.GH_TOKEN || process.env.GITHUB_TOKEN || "").trim();
     console.log(`[GitHubService] Initializing Octokit with token (length: ${token.length}, prefix: ${token.substring(0, 10)}...)`);
     _octokit = new Octokit({
       auth: token,
@@ -43,7 +43,7 @@ export async function fetchRepoFiles(owner: string, repo: string, maxFiles = 30)
         // Find interesting files in this level
         const files = contents.filter(item => 
           item.type === 'file' && 
-          /\.(js|ts|jsx|tsx|py|go|php|rb|java|cs|env|json|yml|yaml|txt)$/.test(item.name)
+          /\.(js|ts|jsx|tsx|py|go|php|rb|java|cs|env|json|yml|yaml|txt|html|htm)$/.test(item.name)
         );
         
         for (const f of files) {
@@ -222,7 +222,7 @@ This PR automatically addresses security vulnerabilities detected during the lat
 ### 📊 Summary
 - **Vulnerabilities Fixed:** ${vulnerabilities.length}
 - **Files Modified:** ${filesChanged}
-- **Engine:** Gemini 3 Flash / Neural-Patch-v3
+- **Engine:** Gemini 2.5 Flash / Neural-Patch-v3
 
 ### 🛠️ Remediation Details
 ${Object.entries(vulnerabilitiesByFile).map(([file, vulns]: [string, any]) => `

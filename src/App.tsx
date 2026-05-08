@@ -5,7 +5,7 @@
 
 import { useState, type FormEvent } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { GoogleGenAI } from "@google/genai";
+
 import { 
   Github, 
   ShieldAlert, 
@@ -24,7 +24,7 @@ import {
   Layers
 } from 'lucide-react';
 
-const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY! });
+
 
 interface Vulnerability {
   type: string;
@@ -68,90 +68,26 @@ export default function App() {
 
   const scanWithAI = async (files: any[]) => {
     setStatus('NEURAL_SCAN_ACTIVE...');
-    
-    const batchSize = 8;
-    const batches = [];
-    for (let i = 0; i < files.length; i += batchSize) {
-      batches.push(files.slice(i, i + batchSize));
-    }
-
-    const allVulnerabilities: Vulnerability[] = [];
-    
-    const analyzeBatch = async (batch: any[], batchIdx: number) => {
-      const prompt = `
-        You are a Senior Security Auditor for a Fortune 500 tech firm. Analyze the following code files for security vulnerabilities.
-        
-        Critical Focus:
-        1. OWASP Top 10 (SQLi, XSS, SSRF, Deserialization)
-        2. Cryptographic failures or weak hashing
-        3. Hardcoded secrets/credentials
-        4. Insecure Direct Object References (IDOR)
-        
-        Files:
-        ${batch.map(f => `--- FILE: ${f.name} --- \n${f.content}`).join('\n\n')}
-        
-        Return EXACTLY this JSON structure:
-        {
-          "vulnerabilities": [
-            {
-              "type": "type_of_flaw",
-              "file": "filename",
-              "line": number,
-              "description": "highly professional and technical summary",
-              "risk": "High" | "Medium" | "Low"
-            }
-          ]
-        }
-      `;
-
-      try {
-        const response = await ai.models.generateContent({
-          model: "gemini-2.0-flash",
-          contents: prompt,
-          config: { responseMimeType: "application/json" }
-        });
-
-        const text = response.text;
-        if (!text) return;
-        
-        const parsed = JSON.parse(text);
-        if (parsed.vulnerabilities) {
-          allVulnerabilities.push(...parsed.vulnerabilities);
-        }
-      } catch (e) {
-        console.error(`Batch ${batchIdx} failed:`, e);
-      } finally {
-        setProgress(prev => prev + (100 / batches.length));
-      }
-    };
-
-    for (let i = 0; i < batches.length; i += 5) {
-      const currentBatchGroup = batches.slice(i, i + 5);
-      await Promise.all(currentBatchGroup.map((batch, idx) => analyzeBatch(batch, i + idx)));
-    }
-
-    return { vulnerabilities: allVulnerabilities };
+    const res = await fetch('/api/scan', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ files }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Scan API failed');
+    setProgress(100);
+    return { vulnerabilities: data.vulnerabilities as Vulnerability[] };
   };
 
   const fixWithAI = async (fileContent: string, vulnerabilities: Vulnerability[]) => {
-    const prompt = `
-      Fix these security flaws in the provided code. 
-      Vulnerabilities to address:
-      ${vulnerabilities.map((v, i) => `${i + 1}. [Line ${v.line}] ${v.description}`).join('\n')}
-      
-      File context provided. Ensure the fixes follow industry standards (e.g., parameterized queries, secure secret handling).
-      Return ONLY the FULL corrected file content. No conversation, no markdown blocks.
-      
-      --- ORIGINAL CONTENT ---
-      ${fileContent}
-    `;
-
-    const response = await ai.models.generateContent({
-      model: "gemini-2.0-flash",
-      contents: prompt,
+    const res = await fetch('/api/fix', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ fileContent, vulnerabilities }),
     });
-
-    return (response.text || "").replace(/```[a-z]*|```/g, "").trim();
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Fix API failed');
+    return data.fixed as string;
   };
 
   const handleScan = async (e: FormEvent) => {
@@ -167,6 +103,7 @@ export default function App() {
     setStatus('INITIALIZING_CODEGUARD...');
 
     try {
+      console.log("[CodeGuard] Starting scan for:", repoUrl);
       const fetchReq = await fetch('/api/fetch-files', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -176,9 +113,11 @@ export default function App() {
         }),
       });
 
+      console.log("[CodeGuard] Fetch response status:", fetchReq.status);
       const fetchData = await fetchReq.json();
       if (!fetchReq.ok) throw new Error(fetchData.error || 'Connection failed');
 
+      console.log("[CodeGuard] Fetched files count:", fetchData.files.length);
       const totalContent = fetchData.files.reduce((acc: number, f: any) => acc + f.content.length, 0);
       setScanStats({
         totalFiles: fetchData.files.length,
@@ -191,11 +130,13 @@ export default function App() {
 
       if (scanResult.vulnerabilities.length === 0) {
         setStatus('ZERO_THREADS_DETECTED');
+        console.log("[CodeGuard] No vulnerabilities found.");
         return;
       }
 
       setStatus('AI_HEURISTIC_REPAIR...');
       const filesToUpdate = Array.from(new Set(scanResult.vulnerabilities.map((v: any) => v.file)));
+      console.log("[CodeGuard] Files to patch:", filesToUpdate.length);
       
       // Parallelize file fixing
       const fixPromises = filesToUpdate.map(async (fileName) => {
@@ -225,6 +166,7 @@ export default function App() {
       const prData = await prReq.json();
       if (!prReq.ok) throw new Error(prData.error || 'Git operation failed');
 
+      console.log("[CodeGuard] PR created:", prData.prUrl);
       setResult({
         vulnerabilities: scanResult.vulnerabilities,
         prUrl: prData.prUrl || prData.url,
@@ -232,6 +174,7 @@ export default function App() {
       setStatus('MISSION_COMPLETE');
 
     } catch (err) {
+      console.error("[CodeGuard] Scan Error:", err);
       setError((err as Error).message);
       setStatus('CRITICAL_SYSTEM_ERROR');
     } finally {
@@ -493,6 +436,26 @@ export default function App() {
           </div>
 
           <div className="flex-grow p-8 space-y-4 overflow-y-auto max-h-[720px] scrollbar-thin scrollbar-thumb-white/10 scrollbar-track-transparent">
+            {error && (
+              <motion.div 
+                initial={{ opacity: 0, y: -10 }}
+                animate={{ opacity: 1, y: 0 }}
+                className="mb-6 p-6 bg-red-500/10 border border-red-500/20 rounded-2xl flex items-center gap-4 text-red-500 text-xs font-mono"
+              >
+                <AlertTriangle size={20} />
+                <div className="flex-grow">
+                  <p className="font-bold uppercase tracking-widest mb-1">Critical Error Detected</p>
+                  <p className="opacity-80">{error}</p>
+                </div>
+                <button 
+                  onClick={() => setIsLanding(true)}
+                  className="px-4 py-2 bg-red-500/20 hover:bg-red-500/30 rounded-xl transition-colors border border-red-500/20"
+                >
+                  Back to Hub
+                </button>
+              </motion.div>
+            )}
+            
             <AnimatePresence mode="wait">
               {result ? (
                 <motion.div 
